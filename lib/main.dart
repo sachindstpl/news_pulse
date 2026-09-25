@@ -23,6 +23,20 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String selectedCategory = 'Technology';
 
+  final categories = [
+    'Technology',
+    'Sports',
+    'Business',
+    'Science'
+  ];
+
+  final List<String> newsTitles = [
+    'Flutter continues to grow',
+    'New technology trends in 2026',
+    'AI is changing software development',
+    'Mobile development is evolving',
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -37,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 24),
 
             CategorySelection(
+                categories: categories,
                 selectedCategory: selectedCategory,
                 onCategorySelected: (category) {
                   setState(() {
@@ -49,14 +64,101 @@ class _HomeScreenState extends State<HomeScreen> {
               height: 24,
             ),
 
-            NewsStatus(category: selectedCategory)
+            Text('Latest $selectedCategory News',
+              style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold
+              ),),
 
+            const SizedBox(height: 12,),
 
+            Expanded(child: NewsList(newsTitles: newsTitles))
+           // NewsList(newsTitles: newsTitles)
           ],
         ),
       ),
     );
   }
+}
+
+class NewsList extends StatelessWidget {
+  final List<String> newsTitles;
+
+  const NewsList({
+    super.key,
+    required this.newsTitles
+  });
+
+
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+        itemCount: newsTitles.length,
+        itemBuilder: (context, index)
+        {
+          return NewsCard(title: newsTitles[index]);
+        });
+  }
+
+}
+
+class NewsCard extends StatelessWidget {
+  final String title;
+
+  const NewsCard({
+    super.key,
+    required this.title
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.grey.shade300
+              ),
+              child: const Icon(Icons.article, size: 36,),
+            ),
+
+            const SizedBox(width: 16,),
+
+            Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold
+                      ),
+                    ),
+
+                    const SizedBox(height: 8,),
+
+                    const Text(
+                      'Read the latest news and updates from around the world.',
+                    )
+                  ],
+                )
+            )
+          ],
+        ),
+      ),
+
+    );
+  }
+
 }
 
 class WelcomeHeader extends StatelessWidget {
@@ -83,23 +185,19 @@ class WelcomeHeader extends StatelessWidget {
 }
 
 class CategorySelection extends StatelessWidget {
+  final List<String> categories;
   final String selectedCategory;
   final ValueChanged<String> onCategorySelected;
 
   const CategorySelection({
     super.key,
+    required this.categories,
     required this.selectedCategory,
     required this.onCategorySelected
   });
 
   @override
   Widget build(BuildContext context) {
-    final categories = [
-      'Technology',
-      'Sports',
-      'Business'
-    ];
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -112,20 +210,22 @@ class CategorySelection extends StatelessWidget {
 
         const SizedBox(height: 12,),
 
-        Row(
-          children: categories.map((category) {
-            final isSelected = category == selectedCategory;
 
-            return Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(category), selected: isSelected, onSelected: (_) {
-                onCategorySelected(category);
-              },),
-            );
-          }).toList(),
-
-        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: categories.map((category){
+              final isSelected = category == selectedCategory;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(label: Text(category), selected: isSelected,
+                  onSelected: (_){
+                    onCategorySelected(category);
+                  },),
+              );
+            }).toList(),
+          ),
+        )
 
       ],
     );
@@ -144,7 +244,7 @@ class NewsStatus extends StatelessWidget {
     return Text(
       'Showing $category News',
       style: TextStyle(
-        fontSize: 16
+          fontSize: 16
       ),
     );
   }
