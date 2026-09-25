@@ -9,7 +9,10 @@ class NewsPulseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(title: 'NewsPulse', home: const HomeScreen());
+    return MaterialApp(
+        title: 'NewsPulse',
+        home: const HomeScreen()
+    );
   }
 }
 
@@ -21,7 +24,12 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController searchController = TextEditingController();
+
   String selectedCategory = 'Technology';
+
+  String searchText = "";
+
 
   final categories = [
     'Technology',
@@ -35,7 +43,41 @@ class _HomeScreenState extends State<HomeScreen> {
     'New technology trends in 2026',
     'AI is changing software development',
     'Mobile development is evolving',
+    'The future of cross-platform apps',
   ];
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  List<String> get filteredNews {
+    if (searchText
+        .trim()
+        .isEmpty) {
+      return newsTitles;
+    }
+
+    return newsTitles
+        .where(
+            (title) => title.toLowerCase().contains(searchText.toLowerCase())
+    )
+        .toList();
+  }
+
+  void searchNews() {
+    setState(() {
+      searchText = searchController.text.trim();
+    });
+  }
+
+  void clearSearch() {
+    searchController.clear();
+    setState(() {
+      searchText = "";
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +90,13 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             const WelcomeHeader(),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
+
+            SearchSection(
+                searchController: searchController,
+                onSearch: searchNews,
+                onClear: clearSearch
+            ),
 
             CategorySelection(
                 categories: categories,
@@ -61,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
 
             const SizedBox(
-              height: 24,
+              height: 20,
             ),
 
             Text('Latest $selectedCategory News',
@@ -72,13 +120,53 @@ class _HomeScreenState extends State<HomeScreen> {
 
             const SizedBox(height: 12,),
 
-            Expanded(child: NewsList(newsTitles: newsTitles))
-           // NewsList(newsTitles: newsTitles)
+            Expanded(child: NewsList(newsTitles: filteredNews))
           ],
         ),
       ),
     );
   }
+}
+
+class SearchSection extends StatelessWidget {
+  final TextEditingController searchController;
+  final VoidCallback onSearch;
+  final VoidCallback onClear;
+
+  const SearchSection({
+    super.key,
+    required this.searchController,
+    required this.onSearch,
+    required this.onClear
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: TextField(
+          controller: searchController,
+          decoration: const InputDecoration(
+              labelText: 'Search News',
+              hintText: 'Enter a Keyword',
+              border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.search)
+          ),
+          onSubmitted: (_){
+            onSearch;
+          },
+        )),
+
+        const SizedBox(width: 8,),
+
+        IconButton(onPressed: onSearch, icon: Icon(Icons.search)),
+
+        IconButton(onPressed: onClear, icon: Icon(Icons.clear))
+      ],
+    );
+
+  }
+
 }
 
 class NewsList extends StatelessWidget {
