@@ -1,8 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
   runApp(const NewsPulseApp());
 }
+
+// ============================================================
+// APP
+// ============================================================
 
 class NewsPulseApp extends StatelessWidget {
   const NewsPulseApp({super.key});
@@ -41,48 +48,39 @@ class _HomeScreenState extends State<HomeScreen> {
     'Science'
   ];
 
-  final List<NewsArticle> newsArticles = [
-    NewsArticle(
-      title: 'Flutter continues to grow',
-      category: 'Technology',
-      description:
-      'Flutter provides a powerful framework for building applications across multiple platforms.',
-    ),
-    NewsArticle(
-      title: 'New technology trends in 2026',
-      category: 'Technology',
-      description:
-      'New technologies are changing how developers build modern applications.',
-    ),
-    NewsArticle(
-      title: 'AI is changing software development',
-      category: 'Technology',
-      description:
-      'Artificial intelligence is becoming an important part of modern software development.',
-    ),
-    NewsArticle(
-      title: 'Mobile development is evolving',
-      category: 'Business',
-      description:
-      'Mobile application development continues to evolve with new tools and platforms.',
-    ),
-    NewsArticle(
-      title: 'The future of cross-platform apps',
-      category: 'Science',
-      description:
-      'Cross-platform development allows teams to build applications for multiple platforms.',
-    ),
-  ];
+   List<NewsArticle> newsArticles = [];
 
+  bool isLoading = false;
 
-  final List<String> newsTitles = [
-    'Flutter continues to grow',
-    'New technology trends in 2026',
-    'AI is changing software development',
-    'Mobile development is evolving',
-    'The future of cross-platform apps',
-  ];
+  String? errorMessage;
 
+  @override
+  void initState() {
+    super.initState();
+  loadNews();
+  }
+
+  Future<void> loadNews() async {
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final articles = await NewsApiService.fetchNews();
+
+      setState(() {
+        newsArticles = articles;
+        isLoading = false;
+      });
+    } catch (error) {
+      setState(() {
+        isLoading = false;
+        errorMessage = error.toString();
+      });
+    }
+
+  }
   @override
   void dispose() {
     searchController.dispose();
@@ -152,7 +150,12 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('NewsPulse')),
+      appBar: AppBar(
+          title: const Text('NewsPulse'),
+        actions: [
+          IconButton(onPressed: loadNews, icon: const Icon(Icons.refresh))
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -190,16 +193,57 @@ class _HomeScreenState extends State<HomeScreen> {
 
             const SizedBox(height: 12,),
 
-            Expanded(child: NewsList(
-              newsArticles: filteredNews,
-              onArticleTap: openArticle,
-            ))
+            Expanded(child: _buildNewsContent())
           ],
         ),
       ),
     );
   }
+
+
+  Widget _buildNewsContent() {
+    if(isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    if(errorMessage != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 48,
+            ),
+
+            const SizedBox(height: 12,),
+
+            Text(
+              errorMessage!,
+              textAlign: TextAlign.center,
+            ),
+
+            const SizedBox(height: 16,),
+
+            ElevatedButton(onPressed: loadNews, child: const Text('Retry'))
+          ],
+        ),
+      );
+    }
+
+    if(filteredNews.isEmpty) {
+      return const Center(
+        child: Text('No News Found', style: TextStyle(fontSize: 16),),
+      );
+    }
+
+    return NewsList(newsArticles: filteredNews, onArticleTap: openArticle);
+  }
 }
+
+
 
 
 //=======================================================================
@@ -207,15 +251,42 @@ class _HomeScreenState extends State<HomeScreen> {
 //=======================================================================
 
 class NewsArticle  {
+  final int id;
   final String title;
   final String category;
   final String description;
 
   const NewsArticle({
+    required this.id,
     required this.title,
     required this.category,
     required this.description
 });
+
+  factory NewsArticle.fromJson(
+      Map<String, dynamic> json,
+      ) {
+    return NewsArticle(
+      id: json['id'] as int,
+      title: json['title'] as String,
+      category: _categoryFromId(
+        json['id'] as int,
+      ),
+      description: json['body'] as String,
+    );
+  }
+
+  static String _categoryFromId(int id) {
+    switch (id % 4) {
+      case 0: return 'Technology';
+
+      case 1: return 'Sports';
+
+      case 2: return 'Business';
+
+      default : return 'Science';
+    }
+  }
 
 }
 
@@ -593,4 +664,34 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
       ),
     );
   }
+}
+
+// ============================================================
+// API SERVICE
+// ============================================================
+class NewsApiService {
+  static const String apiUrl =
+      'https://jsonplaceholder.typicode.com/posts';
+
+  static Future<List<NewsArticle>> fetchNews() async {
+    final response = await http.get(
+      Uri.parse(apiUrl),
+    );
+
+    if(response.statusCode != 200) {
+      throw Exception(
+        'Failed to load news. '
+            'Status code: ${response.statusCode}',
+      );
+    }
+
+    final List<dynamic> jsonList = jsonDecode(response.body);
+
+    return jsonList
+        .take(20)
+        .map(
+        (json) => NewsArticle.fromJson(json)
+    ).toList();
+
+}
 }
