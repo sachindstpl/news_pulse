@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
-
+import 'dart:developer' as dev;
 void main() {
   runApp(
     ChangeNotifierProvider(create: (_) => NewsProvider(),
@@ -20,7 +20,8 @@ class NewsPulseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(title: 'NewsPulse', home: const HomeScreen());
+    return MaterialApp(title: 'NewsPulse',
+        home: const HomeScreen());
   }
 }
 // ============================================================
@@ -194,44 +195,79 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 //=======================================================================
-// NEWS MODEL
+// NEWS ARTICLE MODEL
 //=======================================================================
 
 class NewsArticle {
   final int id;
   final String title;
-  final String category;
+  final NewsCategory category;
   final String description;
+  final Author author;
+  final NewsSource source;
+  final String? imageUrl;
+  final DateTime? publishedAt;
 
   const NewsArticle({
     required this.id,
     required this.title,
     required this.category,
     required this.description,
+    required this. author,
+    required this.source,
+     this.imageUrl,
+     this.publishedAt
   });
 
   factory NewsArticle.fromJson(Map<String, dynamic> json) {
+
+    final id = json['id'] as int;
     return NewsArticle(
-      id: json['id'] as int,
+      id: id,
       title: json['title'] as String,
-      category: _categoryFromId(json['id'] as int),
+      category: _categoryFromId(id),
       description: json['body'] as String,
+      author: Author(id: json['userId'] as int,
+          name: 'User ${json['userId']}',
+          email: null),
+
+      source: const NewsSource(name: 'JSONPlaceholder',
+      website: 'https://jsonplaceholder.typicode.com/'),
+
+      imageUrl: null,
+      publishedAt: null
     );
   }
 
-  static String _categoryFromId(int id) {
+  // ----------------------------------------------------------
+  // DART OBJECT → JSON
+  // ----------------------------------------------------------
+Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'body': description,
+      'category': category.label,
+      'author': author.toJson(),
+      'source': source.toJson(),
+      'imageUrl': imageUrl,
+      'publishedAt': publishedAt?.toIso8601String(),
+    };
+}
+
+  static NewsCategory _categoryFromId(int id) {
     switch (id % 4) {
       case 0:
-        return 'Technology';
+        return NewsCategory.technology;
 
       case 1:
-        return 'Sports';
+        return NewsCategory.sports;
 
       case 2:
-        return 'Business';
+        return NewsCategory.business;
 
       default:
-        return 'Science';
+        return NewsCategory.science;
     }
   }
 }
@@ -363,7 +399,7 @@ class NewsCard extends StatelessWidget {
                     const SizedBox(height: 8),
 
                     Text(
-                      newsArticle.category,
+                      newsArticle.category.label,
                       style: TextStyle(color: Colors.grey.shade700),
                     ),
 
@@ -423,10 +459,9 @@ class CategorySelection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Categories',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
+        const Text(  'Categories',
+    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+    ),
 
         const SizedBox(height: 12),
 
@@ -526,7 +561,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
             ),
             const SizedBox(height: 24),
             Text(
-              article.category,
+              article.category.name,
               style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
             ),
 
@@ -578,9 +613,88 @@ class NewsApiService {
 
     final List<dynamic> jsonList = jsonDecode(response.body);
 
-    return jsonList.take(20).map((json) => NewsArticle.fromJson(json)).toList();
+    dev.log('Tprint ${jsonList.toString()}');
+    return jsonList.take(20).map(
+        (json) => NewsArticle.fromJson(
+          json as Map<String, dynamic>,
+        ),
+        ).toList();
   }
 }
+
+
+// ============================================================
+// ENUM
+// ============================================================
+enum NewsCategory {
+  technology('Technology'),
+  sports('Sports'),
+  business('Business'),
+  science('Science');
+
+  final String label;
+  const NewsCategory(this.label);
+}
+
+// ============================================================
+// AUTHOR MODEL
+// ============================================================
+class Author {
+  final int id;
+  final String name;
+  final String? email;
+
+  const Author({
+    required this.id,
+    required this.name,
+     this.email
+});
+
+  factory Author.fromJson(
+      Map<String, dynamic> json
+      ) {
+    return Author(
+      id: json['id'] as int,
+      name: json['name'] as String,
+      email: json['email'] as String?
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'email': email,
+    };
+  }
+}
+// ============================================================
+// NEWS SOURCE MODEL
+// ============================================================
+class NewsSource {
+  final String name;
+  final String? website;
+
+  const NewsSource({
+    required this.name,
+    this.website
+  });
+
+  factory NewsSource.fromJson(
+      Map<String, dynamic> json
+      ) {
+    return NewsSource(name: json['name'] as String,
+    website: json['website'] as String?);
+  }
+
+  Map<String,dynamic> toJson() {
+    return {
+      'name': name,
+      'website': website,
+    };
+  }
+}
+
 
 // ============================================================
 // NEWS PROVIDER
@@ -612,21 +726,25 @@ class NewsProvider extends ChangeNotifier {
 
   List<NewsArticle> get filteredNews {
     var result = _newsArticles;
+    dev.log('Tprint22 ${result.toString()}');
 
     if (_selectedCategory.isNotEmpty) {
       result = result
-          .where((article) => article.category == _selectedCategory)
+          .where((article) => article.category.label == _selectedCategory)
           .toList();
+      dev.log('Tprint33 ${result.toString()}');
 
       if (_searchText.trim().isNotEmpty) {
         result = result
             .where(
               (article) =>
-                  article.title.contains(_searchText.trim().toLowerCase()),
+                  article.title.toLowerCase().contains(_searchText.trim().toLowerCase()),
             )
             .toList();
       }
     }
+    dev.log('Tprint44r ${result.toString()}');
+
     return result;
   }
 // ----------------------------------------------------------
@@ -641,6 +759,8 @@ Future<void> loadNews() async {
 
     try {
       final articles = await NewsApiService.fetchNews();
+      dev.log('Tprint11 ${articles.toString()}');
+
       _newsArticles = articles;
       _isLoading = false;
       notifyListeners();
