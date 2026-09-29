@@ -2,9 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
 
 void main() {
-  runApp(const NewsPulseApp());
+  runApp(
+    ChangeNotifierProvider(create: (_) => NewsProvider(),
+    child: const NewsPulseApp(),)
+  );
 }
 
 // ============================================================
@@ -16,10 +20,7 @@ class NewsPulseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-        title: 'NewsPulse',
-        home: const HomeScreen()
-    );
+    return MaterialApp(title: 'NewsPulse', home: const HomeScreen());
   }
 }
 // ============================================================
@@ -36,113 +37,45 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController searchController = TextEditingController();
 
-  String selectedCategory = 'Technology';
 
-  String searchText = '';
-
-
-  final categories = [
-    'Technology',
-    'Sports',
-    'Business',
-    'Science'
-  ];
-
-   List<NewsArticle> newsArticles = [];
-
-  bool isLoading = false;
-
-  String? errorMessage;
+  final categories = ['Technology', 'Sports', 'Business', 'Science'];
 
   @override
   void initState() {
     super.initState();
-  loadNews();
+
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) {
+          context.read<NewsProvider>().loadNews();
+        },
+    );
   }
 
-  Future<void> loadNews() async {
-    setState(() {
-      isLoading = true;
-      errorMessage = null;
-    });
-
-    try {
-      final articles = await NewsApiService.fetchNews();
-
-      setState(() {
-        newsArticles = articles;
-        isLoading = false;
-      });
-    } catch (error) {
-      setState(() {
-        isLoading = false;
-        errorMessage = error.toString();
-      });
-    }
-
-  }
   @override
   void dispose() {
     searchController.dispose();
     super.dispose();
   }
 
-  List<NewsArticle> get filteredNews {
-   var result = newsArticles;
-
-   if(selectedCategory.isNotEmpty){
-     result = result
-         .where(
-         (article) => article.category == selectedCategory
-     )
-         .toList();
-   }
-
-   if(searchText.trim().isNotEmpty){
-     result = result
-         .where(
-         (article) => article.title
-             .toLowerCase()
-             .contains(searchText.toLowerCase()) ||
-         article.description.toLowerCase().contains(searchText.toLowerCase())
-     )
-         .toList();
-   }
-
-   return result;
-  }
-
-  void searchNews() {
-    setState(() {
-      searchText = searchController.text.trim();
-    });
-  }
-
-  void clearSearch() {
-    searchController.clear();
-    setState(() {
-      searchText = "";
-    });
-  }
+  // ==========================================================
+  // NAVIGATION
+  // ==========================================================
 
   Future<void> openArticle(NewsArticle article) async {
-    final result = await Navigator.push<bool> (
+    final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-          builder: (context) {
-            return ArticleDetailScreen(article: article);
-          },
-      )
+        builder: (context) {
+          return ArticleDetailScreen(article: article);
+        },
+      ),
     );
 
-    if(!mounted) return;
+    if (!mounted) return;
 
-    if(result == true) {
+    if (result == true) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(
-          'Article marked as favourite'
-        ),
-        ),
+        const SnackBar(content: Text('Article marked as favourite')),
       );
     }
   }
@@ -151,9 +84,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-          title: const Text('NewsPulse'),
+        title: const Text('NewsPulse'),
         actions: [
-          IconButton(onPressed: loadNews, icon: const Icon(Icons.refresh))
+          IconButton(onPressed: () {
+            context.read<NewsProvider>().loadNews();
+          }, icon: const Icon(Icons.refresh)),
         ],
       ),
       body: Padding(
@@ -166,91 +101,103 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 20),
 
             SearchSection(
-                searchController: searchController,
-                onSearch: searchNews,
-                onClear: clearSearch
+              searchController: searchController,
+              onSearch: (){
+                context.read<NewsProvider>().searchNews(
+                  searchController.text,
+                );
+              },
+              onClear: () {
+                searchController.clear();
+                context
+                .read<NewsProvider>().clearSearch();
+              },
             ),
 
-            CategorySelection(
-                categories: categories,
-                selectedCategory: selectedCategory,
-                onCategorySelected: (category) {
-                  setState(() {
-                    selectedCategory = category;
-                  });
-                }
+            const SizedBox(height: 20),
+
+            Consumer<NewsProvider>(
+              builder: (context, provider, child) {
+                return CategorySelection(
+                    categories: categories,
+                    selectedCategory: provider.selectedCategory,
+                    onCategorySelected: (category) {
+                      provider.selectCategory(category);
+                    });
+              },
             ),
 
-            const SizedBox(
-              height: 20,
+
+            const SizedBox(height: 20),
+
+            Consumer<NewsProvider>(
+              builder: (context, provider, child) {
+                return Text(
+                  'Latest '
+                      '${provider.selectedCategory} News',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold
+                  ),
+                );
+              },
             ),
 
-            Text('Latest $selectedCategory News',
-              style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold
-              ),),
+            const SizedBox(height: 12),
 
-            const SizedBox(height: 12,),
-
-            Expanded(child: _buildNewsContent())
+            Expanded(child:
+            Consumer<NewsProvider>(
+              builder: (context, provider, child) {
+                return _buildNewsContent(provider);
+              },
+            )),
           ],
         ),
       ),
     );
   }
 
-
-  Widget _buildNewsContent() {
-    if(isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+  Widget _buildNewsContent(
+      NewsProvider provider
+      ) {
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
     }
 
-    if(errorMessage != null) {
+    if (provider.errorMessage != null) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline,
-              size: 48,
-            ),
+            const Icon(Icons.error_outline, size: 48),
 
-            const SizedBox(height: 12,),
+            const SizedBox(height: 12),
 
-            Text(
-              errorMessage!,
-              textAlign: TextAlign.center,
-            ),
+            Text(provider.errorMessage!, textAlign: TextAlign.center),
 
-            const SizedBox(height: 16,),
+            const SizedBox(height: 16),
 
-            ElevatedButton(onPressed: loadNews, child: const Text('Retry'))
+            ElevatedButton(onPressed: provider.loadNews, child: const Text('Retry')),
           ],
         ),
       );
     }
 
-    if(filteredNews.isEmpty) {
+    if (provider.filteredNews.isEmpty) {
       return const Center(
-        child: Text('No News Found', style: TextStyle(fontSize: 16),),
+        child: Text('No News Found', style: TextStyle(fontSize: 16)),
       );
     }
 
-    return NewsList(newsArticles: filteredNews, onArticleTap: openArticle);
+    return NewsList(newsArticles: provider.filteredNews, onArticleTap: openArticle);
   }
 }
-
-
-
 
 //=======================================================================
 // NEWS MODEL
 //=======================================================================
 
-class NewsArticle  {
+class NewsArticle {
   final int id;
   final String title;
   final String category;
@@ -260,34 +207,33 @@ class NewsArticle  {
     required this.id,
     required this.title,
     required this.category,
-    required this.description
-});
+    required this.description,
+  });
 
-  factory NewsArticle.fromJson(
-      Map<String, dynamic> json,
-      ) {
+  factory NewsArticle.fromJson(Map<String, dynamic> json) {
     return NewsArticle(
       id: json['id'] as int,
       title: json['title'] as String,
-      category: _categoryFromId(
-        json['id'] as int,
-      ),
+      category: _categoryFromId(json['id'] as int),
       description: json['body'] as String,
     );
   }
 
   static String _categoryFromId(int id) {
     switch (id % 4) {
-      case 0: return 'Technology';
+      case 0:
+        return 'Technology';
 
-      case 1: return 'Sports';
+      case 1:
+        return 'Sports';
 
-      case 2: return 'Business';
+      case 2:
+        return 'Business';
 
-      default : return 'Science';
+      default:
+        return 'Science';
     }
   }
-
 }
 
 class SearchSection extends StatelessWidget {
@@ -299,36 +245,36 @@ class SearchSection extends StatelessWidget {
     super.key,
     required this.searchController,
     required this.onSearch,
-    required this.onClear
+    required this.onClear,
   });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: TextField(
-          controller: searchController,
-          decoration: const InputDecoration(
+        Expanded(
+          child: TextField(
+            controller: searchController,
+            decoration: const InputDecoration(
               labelText: 'Search News',
               hintText: 'Enter a Keyword',
               border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.search)
+              prefixIcon: Icon(Icons.search),
+            ),
+            onSubmitted: (_) {
+              onSearch;
+            },
           ),
-          onSubmitted: (_){
-            onSearch;
-          },
-        )),
+        ),
 
-        const SizedBox(width: 8,),
+        const SizedBox(width: 8),
 
         IconButton(onPressed: onSearch, icon: Icon(Icons.search)),
 
-        IconButton(onPressed: onClear, icon: Icon(Icons.clear))
+        IconButton(onPressed: onClear, icon: Icon(Icons.clear)),
       ],
     );
-
   }
-
 }
 
 //=============================================================
@@ -339,42 +285,33 @@ class NewsList extends StatelessWidget {
   final List<NewsArticle> newsArticles;
   final ValueChanged<NewsArticle> onArticleTap;
 
-
   const NewsList({
     super.key,
     required this.newsArticles,
-    required this.onArticleTap
+    required this.onArticleTap,
   });
-
-
 
   @override
   Widget build(BuildContext context) {
-   if(newsArticles.isEmpty){
-     return const Center(
-      child: Text(
-        'No News Found',
-        style: TextStyle(
-          fontSize: 16
-        ),
-      ),
-     );
-   }
+    if (newsArticles.isEmpty) {
+      return const Center(
+        child: Text('No News Found', style: TextStyle(fontSize: 16)),
+      );
+    }
 
-   return ListView.builder(
-     itemCount: newsArticles.length,
-       itemBuilder: (context, index) {
-       final article = newsArticles[index];
-       return NewsCard(
-         newsArticle: article,
-         onTap: () {
-           onArticleTap(article);
-         },
-       );
-       }
-   );
+    return ListView.builder(
+      itemCount: newsArticles.length,
+      itemBuilder: (context, index) {
+        final article = newsArticles[index];
+        return NewsCard(
+          newsArticle: article,
+          onTap: () {
+            onArticleTap(article);
+          },
+        );
+      },
+    );
   }
-
 }
 
 // ============================================================
@@ -385,11 +322,7 @@ class NewsCard extends StatelessWidget {
   final NewsArticle newsArticle;
   final VoidCallback onTap;
 
-  const NewsCard({
-    super.key,
-    required this.newsArticle,
-    required this.onTap
-  });
+  const NewsCard({super.key, required this.newsArticle, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -402,59 +335,54 @@ class NewsCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children:[
+            children: [
               Container(
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    color: Colors.grey.shade300
+                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.grey.shade300,
                 ),
-                child: const Icon(Icons.article, size: 36,),
+                child: const Icon(Icons.article, size: 36),
               ),
 
-              const SizedBox(width: 16,),
+              const SizedBox(width: 16),
 
               Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        newsArticle.title,
-                        style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold
-                        ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      newsArticle.title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
+                    ),
 
-                      const SizedBox(height: 8,),
+                    const SizedBox(height: 8),
 
-                      Text(
-                        newsArticle.category,
-                        style: TextStyle(
-                          color: Colors.grey.shade700,
-                        ),
-                      ),
+                    Text(
+                      newsArticle.category,
+                      style: TextStyle(color: Colors.grey.shade700),
+                    ),
 
-                      const SizedBox(height: 8),
+                    const SizedBox(height: 8),
 
-                      Text(
-                        newsArticle.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  )
-              )
+                    Text(
+                      newsArticle.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
             ],
-          )
-
+          ),
         ),
       ),
-
     );
   }
-
 }
 
 class WelcomeHeader extends StatelessWidget {
@@ -473,8 +401,6 @@ class WelcomeHeader extends StatelessWidget {
         SizedBox(height: 8),
 
         Text('Stay updated with the latest news.'),
-
-
       ],
     );
   }
@@ -489,7 +415,7 @@ class CategorySelection extends StatelessWidget {
     super.key,
     required this.categories,
     required this.selectedCategory,
-    required this.onCategorySelected
+    required this.onCategorySelected,
   });
 
   @override
@@ -497,32 +423,31 @@ class CategorySelection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Categories',
-          style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold
-          ),
+        const Text(
+          'Categories',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
 
-        const SizedBox(height: 12,),
-
+        const SizedBox(height: 12),
 
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: categories.map((category){
+            children: categories.map((category) {
               final isSelected = category == selectedCategory;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(label: Text(category), selected: isSelected,
-                  onSelected: (_){
+                child: ChoiceChip(
+                  label: Text(category),
+                  selected: isSelected,
+                  onSelected: (_) {
                     onCategorySelected(category);
-                  },),
+                  },
+                ),
               );
             }).toList(),
           ),
-        )
-
+        ),
       ],
     );
   }
@@ -531,23 +456,13 @@ class CategorySelection extends StatelessWidget {
 class NewsStatus extends StatelessWidget {
   final String category;
 
-  const NewsStatus({
-    super.key,
-    required this.category,
-  });
+  const NewsStatus({super.key, required this.category});
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      'Showing $category News',
-      style: TextStyle(
-          fontSize: 16
-      ),
-    );
+    return Text('Showing $category News', style: TextStyle(fontSize: 16));
   }
 }
-
-
 
 // ============================================================
 // ARTICLE DETAILS SCREEN
@@ -555,35 +470,27 @@ class NewsStatus extends StatelessWidget {
 class ArticleDetailScreen extends StatefulWidget {
   final NewsArticle article;
 
-  const ArticleDetailScreen({
-    super.key,
-    required this.article
-  });
+  const ArticleDetailScreen({super.key, required this.article});
 
   @override
   State<ArticleDetailScreen> createState() => _ArticleDetailScreenState();
-
 }
 
 class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   bool isFavourite = false;
 
-  void toggleFavourite(){
+  void toggleFavourite() {
     setState(() {
       isFavourite = !isFavourite;
     });
   }
 
   void shareClicked() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text(
-          'This news is shared'
-      ),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('This news is shared')));
   }
 
-  void closeScreen(){
+  void closeScreen() {
     Navigator.pop(context, isFavourite);
   }
 
@@ -597,14 +504,10 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         actions: [
           IconButton(
             onPressed: toggleFavourite,
-            icon: Icon(
-                isFavourite ? Icons.favorite : Icons.favorite_border
-            ),
+            icon: Icon(isFavourite ? Icons.favorite : Icons.favorite_border),
           ),
 
-          IconButton(
-              onPressed: shareClicked,
-              icon: Icon(Icons.share))
+          IconButton(onPressed: shareClicked, icon: Icon(Icons.share)),
         ],
       ),
       body: SingleChildScrollView(
@@ -619,36 +522,26 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                 color: Colors.grey.shade300,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.article, size: 80,),
-
+              child: const Icon(Icons.article, size: 80),
             ),
-            const SizedBox(height: 24,),
+            const SizedBox(height: 24),
             Text(
               article.category,
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey.shade700,
-              ),
+              style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
             ),
 
             const SizedBox(height: 8),
 
             Text(
               article.title,
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold
-              ),
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 16),
 
             Text(
               article.description,
-              style: const TextStyle(
-                fontSize: 18,
-                height: 1.5,
-              ),
+              style: const TextStyle(fontSize: 18, height: 1.5),
             ),
 
             const SizedBox(height: 32),
@@ -656,9 +549,10 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                  onPressed: closeScreen,
-                  child: const Text('Back to News')),
-            )
+                onPressed: closeScreen,
+                child: const Text('Back to News'),
+              ),
+            ),
           ],
         ),
       ),
@@ -670,28 +564,114 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
 // API SERVICE
 // ============================================================
 class NewsApiService {
-  static const String apiUrl =
-      'https://jsonplaceholder.typicode.com/posts';
+  static const String apiUrl = 'https://jsonplaceholder.typicode.com/posts';
 
   static Future<List<NewsArticle>> fetchNews() async {
-    final response = await http.get(
-      Uri.parse(apiUrl),
-    );
+    final response = await http.get(Uri.parse(apiUrl));
 
-    if(response.statusCode != 200) {
+    if (response.statusCode != 200) {
       throw Exception(
         'Failed to load news. '
-            'Status code: ${response.statusCode}',
+        'Status code: ${response.statusCode}',
       );
     }
 
     final List<dynamic> jsonList = jsonDecode(response.body);
 
-    return jsonList
-        .take(20)
-        .map(
-        (json) => NewsArticle.fromJson(json)
-    ).toList();
+    return jsonList.take(20).map((json) => NewsArticle.fromJson(json)).toList();
+  }
+}
+
+// ============================================================
+// NEWS PROVIDER
+// ============================================================
+class NewsProvider extends ChangeNotifier {
+  // ----------------------------------------------------------
+  // STATE
+  // ----------------------------------------------------------
+
+  List<NewsArticle> _newsArticles = [];
+  bool _isLoading = false;
+  String? _errorMessage;
+  String _selectedCategory = 'Technology';
+  String _searchText = "";
+
+  // ----------------------------------------------------------
+  // GETTERS
+  // ----------------------------------------------------------
+
+  List<NewsArticle> get newsArticles => _newsArticles;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+  String get selectedCategory => _selectedCategory;
+  String get searchText => _searchText;
+
+  // ----------------------------------------------------------
+  // FILTERED NEWS
+  // ----------------------------------------------------------
+
+  List<NewsArticle> get filteredNews {
+    var result = _newsArticles;
+
+    if (_selectedCategory.isNotEmpty) {
+      result = result
+          .where((article) => article.category == _selectedCategory)
+          .toList();
+
+      if (_searchText.trim().isNotEmpty) {
+        result = result
+            .where(
+              (article) =>
+                  article.title.contains(_searchText.trim().toLowerCase()),
+            )
+            .toList();
+      }
+    }
+    return result;
+  }
+// ----------------------------------------------------------
+// LOAD NEWS
+// ----------------------------------------------------------
+
+Future<void> loadNews() async {
+    _isLoading = true;
+    _errorMessage = null;
+
+    notifyListeners();
+
+    try {
+      final articles = await NewsApiService.fetchNews();
+      _newsArticles = articles;
+      _isLoading = false;
+      notifyListeners();
+    } catch(error) {
+      _isLoading = false;
+      _errorMessage = error.toString();
+
+      notifyListeners();
+    }
+}
+
+// ----------------------------------------------------------
+// CATEGORY
+// ----------------------------------------------------------
+void selectCategory(String category) {
+    _selectedCategory = category;
+    notifyListeners();
+}
+
+// ----------------------------------------------------------
+// SEARCH
+// ----------------------------------------------------------
+void searchNews(String searchText) {
+    _searchText = searchText.trim();
+    notifyListeners();
 
 }
+
+void clearSearch() {
+    _searchText = '';
+    notifyListeners();
+}
+
 }
