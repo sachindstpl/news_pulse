@@ -9,12 +9,10 @@ class NewsArticleModel extends NewsArticle {
     required super.author,
     required super.source,
     super.imageUrl,
-    super.publishedAt
-});
+    super.publishedAt,
+  });
 
-  factory NewsArticleModel.fromJson(
-      Map<String, dynamic> json
-      ) {
+  factory NewsArticleModel.fromJson(Map<String, dynamic> json) {
     final id = json['id'] as int;
     final userId = json['userId'] as int;
 
@@ -23,22 +21,55 @@ class NewsArticleModel extends NewsArticle {
       title: json['title'] as String,
       description: json['body'] as String,
       category: _categoryFromId(id),
-      author: Author(
-        id: userId,
-        name: 'User $userId',
-        email: null,
-      ),
+      author: Author(id: userId, name: 'User $userId', email: null),
       source: const NewsSource(
         name: 'JSONPlaceholder',
-        website:
-        'https://jsonplaceholder.typicode.com',
+        website: 'https://jsonplaceholder.typicode.com',
       ),
       imageUrl: null,
       publishedAt: null,
     );
   }
 
+  factory NewsArticleModel.fromDatabaseMap(Map<String, dynamic> map) {
+    return NewsArticleModel(
+      id: map['id'] as int,
+      title: map['title'] as String,
+      description: map['description'] as String,
+      category: NewsCategory.values.firstWhere(
+        (category) => category.name == map['category'],
+      ),
+      author: Author(
+        id: map['authorId'] as int,
+        name: map['authorName'] as String,
+        email: map['authorEmail'] as String?,
+      ),
+      source: NewsSource(
+        name: map['sourceName'] as String,
+        website: map['sourceWebsite'] as String?,
+      ),
+      imageUrl: map['imageUrl'] as String?,
+      publishedAt: map['publishedAt'] == null
+          ? null
+          : DateTime.parse(map['publishedAt'] as String),
+    );
+  }
 
+  Map<String, dynamic> toDatabaseMap() {
+    return {
+      'id': id,
+      'title': title,
+      'description': description,
+      'category': category.name,
+      'authorId': author.id,
+      'authorName': author.name,
+      'authorEmail': author.email,
+      'sourceName': source.name,
+      'sourceWebsite': source.website,
+      'imageUrl': imageUrl,
+      'publishedAt': publishedAt?.toIso8601String(),
+    };
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -46,18 +77,10 @@ class NewsArticleModel extends NewsArticle {
       'title': title,
       'body': description,
       'category': category.name,
-      'author': {
-        'id': author.id,
-        'name': author.name,
-        'email': author.email,
-      },
-      'source': {
-        'name': source.name,
-        'website': source.website,
-      },
+      'author': {'id': author.id, 'name': author.name, 'email': author.email},
+      'source': {'name': source.name, 'website': source.website},
       'imageUrl': imageUrl,
-      'publishedAt':
-      publishedAt?.toIso8601String(),
+      'publishedAt': publishedAt?.toIso8601String(),
     };
   }
 
