@@ -171,6 +171,13 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    return NewsList(newsArticles: provider.filteredNews, onArticleTap: openArticle);
+    return RefreshIndicator(
+      onRefresh: () {
+        return context
+            .read<NewsProvider>()
+            .refreshNews();
+      },
+      child: NewsList(newsArticles: provider.filteredNews, onArticleTap: openArticle),
+    );
   }
 }

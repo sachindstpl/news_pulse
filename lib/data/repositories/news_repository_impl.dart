@@ -9,28 +9,47 @@ class NewsRepositoryImpl implements NewsRepository {
 
   NewsRepositoryImpl({
     required this.remoteDataSource,
-    required this.localDataSource
-});
+    required this.localDataSource,
+  });
 
   @override
   Future<List<NewsArticle>> getNews() async {
+    // 1. Check whether cache is fresh.
+    final isFresh = await localDataSource.isCacheFresh();
+
+    if (isFresh) {
+      final cachedNews = await localDataSource.getNews();
+
+      if (cachedNews.isNotEmpty) {
+        return cachedNews;
+      }
+    }
+
+    // 2. Cache is missing or stale.
     try {
       final remoteNews = await remoteDataSource.fetchNews();
 
-      await localDataSource.saveNews(
-        remoteNews
-      );
+      await localDataSource.saveNews(remoteNews);
 
       return remoteNews;
-    } catch(error) {
-      final localNews = await localDataSource.getNews();
+    } catch (error) {
+      // 3. API failed.
+      final cachedNews = await localDataSource.getNews();
 
-      if(localNews.isNotEmpty){
-        return localNews;
+      if (cachedNews.isNotEmpty) {
+        return cachedNews;
       }
-
       rethrow;
     }
   }
 
+  @override
+  Future<List<NewsArticle>> refreshNews() async {
+    // Always request fresh data.
+    final remoteNews = await remoteDataSource.fetchNews();
+
+    // Replace/update local cache.
+    await localDataSource.saveNews(remoteNews);
+    return remoteNews;
+  }
 }

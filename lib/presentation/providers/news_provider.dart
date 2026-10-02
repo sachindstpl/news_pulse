@@ -3,21 +3,26 @@
 import 'package:flutter/foundation.dart';
 import 'package:news_pulse/domain/entities/news_article.dart';
 import 'package:news_pulse/domain/usecases/get_news.dart';
+import 'package:news_pulse/domain/usecases/refresh_news.dart';
 
 class NewsProvider extends ChangeNotifier {
-  final GetNews getNews;
+  final GetNews getNewsUseCase;
+  final RefreshNews refreshNewsUseCase;
   NewsProvider({
-    required this.getNews
+    required this.getNewsUseCase,
+    required this.refreshNewsUseCase
 });
 
   List<NewsArticle> _newsArticles = [];
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String? _errorMessage;
   String _selectedCategory = 'Technology';
   String _searchText = "";
 
   List<NewsArticle> get newsArticles => _newsArticles;
   bool get isLoading => _isLoading;
+  bool get isRefreshing => _isRefreshing;
 
   String? get errorMessage =>
       _errorMessage;
@@ -28,26 +33,20 @@ class NewsProvider extends ChangeNotifier {
   String get searchText => _searchText;
 
   List<NewsArticle> get filteredNews {
-    var result = _newsArticles;
+   return _newsArticles.where((article) {
+     final matchesCategory = _categoryDisplayName(article.category) ==
+     _selectedCategory;
 
-    if(_selectedCategory.isNotEmpty) {
-      result = result
-          .where(
-          (article) => _categoryDisplayName(article.category) == _selectedCategory,
-      ).toList();
-    }
-    if (_searchText.trim().isNotEmpty) {
-      result = result
-          .where(
-            (article) => article.title
-            .toLowerCase()
-            .contains(
-          _searchText.toLowerCase(),
-        ),
-      )
-          .toList();
-    }
-    return result;
+     final matchesSearch =
+     article.title
+         .toLowerCase()
+         .contains(
+       _searchText.toLowerCase(),
+     );
+
+     return matchesCategory &&
+         matchesSearch;
+   }).toList();
   }
 
   Future<void> loadNews() async {
@@ -57,7 +56,7 @@ class NewsProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _newsArticles = await getNews();
+      _newsArticles = await getNewsUseCase();
 
       _isLoading = false;
 
@@ -65,6 +64,27 @@ class NewsProvider extends ChangeNotifier {
     } catch (error) {
       _isLoading = false;
       _errorMessage = error.toString();
+
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshNews() async {
+    _isRefreshing = true;
+    _errorMessage = null;
+
+    notifyListeners();
+
+    try {
+      _newsArticles = await refreshNewsUseCase();
+      _isRefreshing = false;
+      notifyListeners();
+    } catch (error) {
+
+      _isRefreshing = false;
+
+      _errorMessage =
+          error.toString();
 
       notifyListeners();
     }

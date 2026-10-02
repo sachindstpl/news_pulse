@@ -3,13 +3,14 @@ import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
   static const String _databaseName = 'newspulse.db';
-  static const int _databaseVersion = 1;
+  static const int _databaseVersion = 2;
 
   static const String newsTable = 'news';
+  static const String cacheTable = 'cache_metadata';
   Database? _database;
 
   Future<Database> get database async {
-    if(_database != null) {
+    if (_database != null) {
       return _database!;
     }
 
@@ -19,20 +20,17 @@ class AppDatabase {
 
   Future<Database?> _openDatabase() async {
     final databasePath = await getDatabasesPath();
-    final path = join(
-      databasePath,
-      _databaseName
-    );
+    final path = join(databasePath, _databaseName);
 
     return openDatabase(
-        path,
+      path,
       version: _databaseVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
-  Future<void> _onCreate(Database database,
-      int version) async {
+  Future<void> _onCreate(Database database, int version) async {
     await database.execute('''
     CREATE TABLE $newsTable (
     id INTEGER PRIMARY KEY,
@@ -48,5 +46,26 @@ class AppDatabase {
         publishedAt TEXT
     )
     ''');
+
+    await database.execute('''
+    CREATE TABLE $cacheTable (
+    key TEXT PRIMARY KEY,
+    timestamp INTEGER NOT NULL
+    )
+    ''');
+  }
+
+  Future<void> _onUpgrade(Database database, int oldVersion,
+      int newVersion) async {
+    if (oldVersion < 2) {
+      await database.execute(
+          '''
+        CREATE TABLE $cacheTable (
+         key TEXT PRIMARY KEY,
+         timestamp INTEGER NOT NULL
+        )
+        ''');
+    }
+
   }
 }

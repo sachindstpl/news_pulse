@@ -5,6 +5,7 @@ import 'package:news_pulse/data/datasource/news_remote_data_source.dart';
 import 'package:news_pulse/data/repositories/news_repository_impl.dart';
 import 'package:news_pulse/domain/repositories/news_repository.dart';
 import 'package:news_pulse/domain/usecases/get_news.dart';
+import 'package:news_pulse/domain/usecases/refresh_news.dart';
 import 'package:news_pulse/presentation/providers/news_provider.dart';
 
 final GetIt getIt = GetIt.instance;
@@ -45,10 +46,17 @@ void setupDependencies() {
     () => GetNews(repository: getIt<NewsRepository>()),
   );
 
+  getIt.registerLazySingleton<RefreshNews>(
+    () => RefreshNews(repository: getIt<NewsRepository>()),
+  );
+
   // -----------------------------
   // Presentation Layer
   // -----------------------------
   getIt.registerFactory<NewsProvider>(
-    () => NewsProvider(getNews: getIt<GetNews>()),
+    () => NewsProvider(
+      getNewsUseCase: getIt<GetNews>(),
+      refreshNewsUseCase: getIt<RefreshNews>(),
+    ),
   );
 }
