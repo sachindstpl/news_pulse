@@ -2,9 +2,11 @@ import 'package:get_it/get_it.dart';
 import 'package:news_pulse/data/database/app_database.dart';
 import 'package:news_pulse/data/datasource/news_local_data_source.dart';
 import 'package:news_pulse/data/datasource/news_remote_data_source.dart';
+import 'package:news_pulse/data/datasource/news_users_remote_data_source.dart';
 import 'package:news_pulse/data/repositories/news_repository_impl.dart';
 import 'package:news_pulse/domain/repositories/news_repository.dart';
 import 'package:news_pulse/domain/usecases/get_news.dart';
+import 'package:news_pulse/domain/usecases/get_users.dart';
 import 'package:news_pulse/domain/usecases/refresh_news.dart';
 import 'package:news_pulse/presentation/providers/news_provider.dart';
 
@@ -27,6 +29,10 @@ void setupDependencies() {
     () => NewsLocalDataSource(database: getIt<AppDatabase>()),
   );
 
+  getIt.registerLazySingleton<NewsUsersRemoteDataSource>(
+      () => NewsUsersRemoteDataSource(),
+  );
+
   // -----------------------------
   // Repository
   // -----------------------------
@@ -35,6 +41,7 @@ void setupDependencies() {
     () => NewsRepositoryImpl(
       remoteDataSource: getIt<NewsRemoteDataSource>(),
       localDataSource: getIt<NewsLocalDataSource>(),
+      newsUsersRemoteDataSource: getIt<NewsUsersRemoteDataSource>(),
     ),
   );
 
@@ -50,6 +57,10 @@ void setupDependencies() {
     () => RefreshNews(repository: getIt<NewsRepository>()),
   );
 
+  getIt.registerLazySingleton<GetUsers>(
+      () => GetUsers(repository: getIt<NewsRepository>()),
+  );
+
   // -----------------------------
   // Presentation Layer
   // -----------------------------
@@ -57,6 +68,7 @@ void setupDependencies() {
     () => NewsProvider(
       getNewsUseCase: getIt<GetNews>(),
       refreshNewsUseCase: getIt<RefreshNews>(),
+      getUserUseCase: getIt<GetUsers>(),
     ),
   );
 }

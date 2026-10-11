@@ -2,30 +2,42 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:news_pulse/domain/entities/news_article.dart';
+import 'package:news_pulse/domain/entities/news_user.dart';
 import 'package:news_pulse/domain/usecases/get_news.dart';
+import 'package:news_pulse/domain/usecases/get_users.dart';
 import 'package:news_pulse/domain/usecases/refresh_news.dart';
 
 class NewsProvider extends ChangeNotifier {
   final GetNews getNewsUseCase;
   final RefreshNews refreshNewsUseCase;
+  final GetUsers getUserUseCase;
   NewsProvider({
     required this.getNewsUseCase,
-    required this.refreshNewsUseCase
+    required this.refreshNewsUseCase,
+    required this.getUserUseCase
 });
 
   List<NewsArticle> _newsArticles = [];
+  List<NewsUser> _newsUsrs = [];
   bool _isLoading = false;
+  bool _isLoadingUsers = false;
   bool _isRefreshing = false;
   String? _errorMessage;
+  String? _errorMessageForGetUsers;
   String _selectedCategory = 'Technology';
   String _searchText = "";
 
   List<NewsArticle> get newsArticles => _newsArticles;
+  List<NewsUser> get newsUsers => _newsUsrs;
   bool get isLoading => _isLoading;
+  bool get isLoadingUsers => _isLoadingUsers;
   bool get isRefreshing => _isRefreshing;
 
   String? get errorMessage =>
       _errorMessage;
+
+  String? get errorMessageForGetUsers =>
+      _errorMessageForGetUsers;
 
   String get selectedCategory =>
       _selectedCategory;
@@ -69,7 +81,27 @@ class NewsProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> loadUsers() async {
+    _isLoadingUsers = true;
+    _errorMessageForGetUsers = null;
+
+    notifyListeners();
+    try {
+      _newsUsrs = await getUserUseCase();
+
+      _isLoadingUsers = false;
+      notifyListeners();
+    } catch(error) {
+      _isLoadingUsers = false;
+      _errorMessageForGetUsers = error.toString();
+      notifyListeners();
+    }
+  }
+
   Future<void> refreshNews() async {
+    if(_isRefreshing) {
+      return;
+    }
     _isRefreshing = true;
     _errorMessage = null;
 
@@ -86,6 +118,9 @@ class NewsProvider extends ChangeNotifier {
       _errorMessage =
           error.toString();
 
+      notifyListeners();
+    } finally {
+      _isRefreshing = false;
       notifyListeners();
     }
   }

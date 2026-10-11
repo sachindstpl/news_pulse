@@ -5,6 +5,7 @@ import 'package:news_pulse/presentation/screens/article_detail_screen.dart';
 import 'package:news_pulse/presentation/widgets/category_section.dart';
 import 'package:news_pulse/presentation/widgets/news_list.dart';
 import 'package:news_pulse/presentation/widgets/search_section.dart';
+import 'package:news_pulse/presentation/widgets/user_list.dart';
 import 'package:news_pulse/presentation/widgets/welcome_header.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +34,12 @@ class _HomeScreenState extends State<HomeScreen> {
         context.read<NewsProvider>().loadNews();
       },
     );
+
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) {
+          context.read<NewsProvider>().loadUsers();
+        },
+      );
   }
 
   @override
@@ -133,6 +140,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 return _buildNewsContent(provider);
               },
             )),
+
+            Expanded(child:
+            Consumer<NewsProvider>(
+              builder: (context, provider, child) {
+                return _buildUserContent(provider);
+              },
+            )),
           ],
         ),
       ),
@@ -179,5 +193,48 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: NewsList(newsArticles: provider.filteredNews, onArticleTap: openArticle),
     );
+  }
+
+  Widget _buildUserContent(
+      NewsProvider provider
+      ) {
+    if (provider.isLoadingUsers) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (provider.errorMessageForGetUsers != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, size: 48),
+
+            const SizedBox(height: 12),
+
+            Text(provider.errorMessage!, textAlign: TextAlign.center),
+
+            const SizedBox(height: 16),
+
+            ElevatedButton(onPressed: provider.loadUsers, child: const Text('Retry')),
+          ],
+        ),
+      );
+    }
+
+    if (provider.newsUsers.isEmpty) {
+      return const Center(
+        child: Text('No User Found', style: TextStyle(fontSize: 16)),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () {
+        return context
+            .read<NewsProvider>()
+            .loadUsers();
+      },
+      child:  UserList(newsUsers: provider.newsUsers),
+    );
+
   }
 }

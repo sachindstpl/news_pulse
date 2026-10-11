@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:news_pulse/core/utils/async_utils.dart';
 import 'package:news_pulse/data/models/news_article_model.dart';
 import 'package:http/http.dart' as http;
 
@@ -8,8 +9,11 @@ class NewsRemoteDataSource {
       'https://jsonplaceholder.typicode.com/posts';
 
   Future<List<NewsArticleModel>> fetchNews() async {
-    final response = await http.get(
-      Uri.parse(apiUrl)
+    final response = await AsyncUtils.withTimeout(
+      http.get(
+        Uri.parse(apiUrl)
+      ),
+      timeout: const Duration(seconds: 10),
     );
 
     if (response.statusCode != 200) {
