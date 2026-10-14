@@ -21,7 +21,6 @@ class _ConnectivityBannerState extends State<ConnectivityBanner> {
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
     _checkConnectivity();
 
