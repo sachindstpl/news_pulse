@@ -1,15 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:news_pulse/core/app_theme.dart';
 import 'package:news_pulse/core/di/injection_container.dart';
+import 'package:news_pulse/presentation/providers/favorites_provider.dart';
 import 'package:news_pulse/presentation/providers/news_provider.dart';
+import 'package:news_pulse/presentation/providers/theme_provider.dart';
 import 'package:news_pulse/presentation/screens/home_screen.dart';
 import 'package:provider/provider.dart';
-void main() {
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
 
   setupDependencies();
 
+  final themeProvider = getIt<ThemeProvider>();
+  await themeProvider.loadTheme();
+
   runApp(
-    ChangeNotifierProvider(create: (_) => getIt<NewsProvider>(),
-    child: const NewsPulseApp(),)
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => getIt<FavoritesProvider>()),
+        ChangeNotifierProvider(create: (_) => getIt<NewsProvider>()),
+        ChangeNotifierProvider.value(value: themeProvider),
+      ],
+      child: const NewsPulseApp(),
+    ),
   );
 }
 
@@ -22,9 +36,15 @@ class NewsPulseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(title: 'NewsPulse',
-        home: const HomeScreen());
+    return Consumer<ThemeProvider>(builder: (context, themeProvider, child) {
+      return MaterialApp(
+        title: 'NewsPulse',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: themeProvider.themeMode,
+        home: const HomeScreen(),
+      );
+    });
   }
 }
-
-

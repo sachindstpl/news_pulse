@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:news_pulse/domain/entities/news_article.dart';
+import 'package:news_pulse/presentation/providers/favorites_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 class ArticleDetailScreen extends StatefulWidget {
   final NewsArticle article;
@@ -11,21 +14,66 @@ class ArticleDetailScreen extends StatefulWidget {
 }
 
 class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
-  bool isFavourite = false;
+  bool? _isFavorite;
 
-  void toggleFavourite() {
-    setState(() {
-      isFavourite = !isFavourite;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _loadFavoriteStatus();
   }
 
-  void shareClicked() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('This news is shared')));
+  Future<void> _loadFavoriteStatus() async {
+    try {
+      final isFavorite = await context.read<FavoritesProvider>().isFavourite(
+        widget.article.id,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _isFavorite = isFavorite;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _isFavorite = false;
+      });
+    }
+  }
+
+  Future<void> toggleFavorite() async {
+    try {
+      await context.read<FavoritesProvider>().toggleFavorite(widget.article);
+      if (!mounted) return;
+      final isFavorite = await context.read<FavoritesProvider>().isFavourite(
+        widget.article.id,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _isFavorite = isFavorite;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isFavorite ? 'Added to favorites' : 'Removed from favorites',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update favorite')),
+      );
+    }
   }
 
   void closeScreen() {
-    Navigator.pop(context, isFavourite);
+    Navigator.pop(context, _isFavorite);
   }
 
   @override
@@ -37,11 +85,13 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         title: const Text('Article Details'),
         actions: [
           IconButton(
-            onPressed: toggleFavourite,
-            icon: Icon(isFavourite ? Icons.favorite : Icons.favorite_border),
+            onPressed: toggleFavorite,
+            icon: Icon(
+              (_isFavorite ?? false) ? Icons.favorite : Icons.favorite_border,
+            ),
           ),
 
-          IconButton(onPressed: shareClicked, icon: Icon(Icons.share)),
+          IconButton(onPressed: shareArticle, icon: Icon(Icons.share)),
         ],
       ),
       body: SingleChildScrollView(
@@ -92,4 +142,24 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
       ),
     );
   }
+
+  Future<void> shareArticle() async {
+    final articleText =
+        '''
+${widget.article.title}
+
+${widget.article.description}
+
+Source: ${widget.article.source.name}
+''';
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: articleText,
+        subject: widget.article.title,
+      ),
+    );
+  }
+
+
 }
